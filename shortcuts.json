@@ -1,0 +1,44 @@
+{
+  "_help": [
+    "Hand-curated campus knowledge the map data doesn't have.",
+    "aliases: short names -> exact OpenStreetMap building names (run `python scripts/build_graph.py --list-buildings` to see them).",
+    "pass_through: buildings you can walk through (door -> inside -> door). Optional 'hours' in local time, e.g. '07:00-23:00'.",
+    "tunnels: indoor/underground connections between two buildings. Both ends automatically become pass-through.",
+    "links: a one-off sheltered connection between two lat/lon points (covered walkway, breezeway, etc.).",
+    "'detour_factor' scales indoor distance (hallways aren't straight lines). Default 1.25."
+  ],
+  "aliases": {
+    "PMU": "Purdue Student Union",
+    "STEW": "Stewart Center (STEW)",
+    "RAWL": "Rawls Hall",
+    "KRAN": "Krannert School of Management",
+    "WALC": "Wilmeth Active Learning Center (WALC)",
+    "HIKS": "Hicks Undergraduate Library (HIKS)",
+    "LWSN": "Lawson Hall (LWSN)"
+  },
+  "tunnels": [
+    {
+      "id": "rawls-krannert",
+      "from": "RAWL",
+      "to": "KRAN",
+      "hours": "07:00-23:00",
+      "note": "Rawls <-> Krannert indoor connection (user-provided)"
+    },
+    {
+      "id": "pmu-stewart",
+      "from": "PMU",
+      "to": "STEW",
+      "hours": "07:00-23:00",
+      "note": "PMU <-> Stewart underground connection (user-provided)"
+    }
+  ],
+  "pass_through": [
+    { "building": "STEW", "hours": "07:00-23:00", "note": "Cut through Stewart instead of the sidewalk (e.g. toward Target)" },
+    { "building": "PMU",  "hours": "06:00-24:00" },
+    { "building": "RAWL", "hours": "07:00-23:00" },
+    { "building": "KRAN", "hours": "07:00-23:00" },
+    { "building": "WALC", "hours": "07:00-24:00" },
+    { "building": "LWSN", "hours": "07:00-23:00" }
+  ],
+  "links": []
+}

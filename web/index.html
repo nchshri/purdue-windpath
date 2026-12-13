@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WindPath · Purdue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root {
+    --ink:#16291F; --ink-2:#55645A; --line:#16291F; --hair:#D9D4C0;
+    --cream:#F7F4EA; --sand:#EEEBDD; --sand-2:#E1DDC8; --sage:#DCE5D3; --sage-ink:#2E4A38;
+    --green:#234A39; --green-2:#1B3A2C; --rust:#B95A2B; --gold:#D9B44A; --sky:#4F86C6;
+    --sheltered:#2F7A55; --moderate:#D9A13A; --exposed:#B95A2B; --indoor:#234A39; --shortest:#8C9389;
+    --display:"Bricolage Grotesque", system-ui, sans-serif; --body:Figtree, system-ui, sans-serif; --mono:"Space Mono", ui-monospace, monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; font:15px/1.45 var(--body); color:var(--ink); background:var(--sand); }
+  body { display:grid; grid-template-rows:64px 1fr; height:100dvh; }
+  button, input, select { font:inherit; color:inherit; }
+  .eyebrow { font:700 11px/1.2 var(--mono); letter-spacing:1.1px; text-transform:uppercase; color:var(--ink-2); }
+
+  /* ---------- top bar ---------- */
+  header { display:flex; align-items:center; gap:16px; padding:0 20px; background:var(--sand); border-bottom:1px solid var(--hair); }
+  .logo { display:flex; align-items:center; gap:10px; font:600 22px/1 var(--display); letter-spacing:-.4px; }
+  .logo .mark { width:36px; height:36px; border-radius:50%; background:var(--green); display:grid; place-items:center; }
+  .logo small { font:700 10.5px var(--mono); letter-spacing:1.1px; color:var(--ink-2); margin-left:2px; padding-top:4px; }
+  header .spacer { flex:1; }
+  .pill { display:inline-flex; align-items:center; gap:8px; height:38px; padding:0 16px; border-radius:999px; border:1px solid var(--line);
+          background:transparent; cursor:pointer; font-weight:700; font-size:14px; white-space:nowrap; transition:background .15s, color .15s; }
+  .pill:hover { background:var(--sand-2); }
+  .pill.on { background:var(--green); color:var(--cream); }
+  .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--gold); }
+
+  /* ---------- layout ---------- */
+  main { display:grid; grid-template-columns:400px 1fr; min-height:0; }
+  aside { background:var(--cream); border-right:1px solid var(--hair); overflow:auto; padding:20px; min-height:0; }
+  #mapwrap { position:relative; min-height:0; }
+  #map { position:absolute; inset:0; }
+  @media (max-width:760px){
+    body { grid-template-rows:56px 1fr; }
+    header { padding:0 12px; gap:8px; } .logo small, .pill .label-long { display:none; }
+    .logo { font-size:19px; } .logo .mark { width:30px; height:30px; }
+    .pill { height:34px; padding:0 12px; font-size:13px; }
+    main { grid-template-columns:1fr; grid-template-rows:45% 55%; }
+    #mapwrap { order:-1; } aside { border-right:none; border-top:1px solid var(--hair); }
+  }
+
+  h1 { font:600 30px/1.05 var(--display); letter-spacing:-.8px; margin:6px 0 16px; }
+  h1 em { font-style:normal; color:var(--rust); }
+  .card { border:1px solid var(--line); border-radius:18px; background:var(--cream); }
+  .stack > * + * { margin-top:12px; }
+
+  /* ---------- search box ---------- */
+  .search { position:relative; }
+  .field { position:relative; padding:10px 52px 10px 18px; }
+  .field + .field { border-top:1px solid var(--hair); }
+  .field label { display:block; }
+  .field input { display:block; width:100%; border:none; outline:none; background:transparent; padding:3px 0 0; font-size:16px; }
+  .field input::placeholder { color:#8F988F; }
+  .field:focus-within { background:#FBF9F2; }
+  .search .card { overflow:visible; }
+  .search .field:first-child { border-radius:18px 18px 0 0; } .search .field:last-child { border-radius:0 0 18px 18px; }
+  .iconbtn { width:34px; height:34px; border-radius:50%; border:1px solid transparent; background:transparent; cursor:pointer;
+             display:grid; place-items:center; color:var(--ink); }
+  .iconbtn:hover { border-color:var(--line); }
+  .field .side { position:absolute; right:10px; top:50%; transform:translateY(-50%); }
+  .swapbtn { position:absolute; right:10px; top:50%; transform:translateY(-50%); z-index:3; background:var(--cream); border-color:var(--line); }
+  .badge { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:50%; font:700 9px var(--mono);
+           margin-right:6px; vertical-align:1px; }
+  .badge.a { background:var(--green); color:var(--cream); } .badge.b { background:var(--rust); color:var(--cream); }
+
+  .suggest { position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:30; background:var(--cream); border:1px solid var(--line);
+             border-radius:16px; box-shadow:0 14px 30px rgba(22,41,31,.16); padding:6px; list-style:none; margin:0;
+             max-height:300px; overflow:auto; display:none; }
+  .suggest.open { display:block; }
+  .suggest li { padding:9px 12px; border-radius:12px; cursor:pointer; }
+  .suggest li.active, .suggest li:hover { background:var(--sand); }
+  .suggest .nm { font-weight:600; line-height:1.25; }
+  .suggest .nm b { color:var(--rust); }
+  .suggest .meta { margin-top:2px; }
+  .suggest .empty { color:var(--ink-2); cursor:default; } .suggest .empty:hover { background:none; }
+
+  /* ---------- conditions ---------- */
+  .cond { padding:14px 16px; }
+  .cond-top { display:flex; align-items:center; justify-content:space-between; }
+  .cond-main { display:flex; align-items:center; gap:14px; margin-top:10px; }
+  #compass { width:52px; height:52px; border-radius:50%; border:1px solid var(--line); position:relative; flex:none; background:var(--sand); }
+  #compass span { position:absolute; top:3px; left:0; right:0; text-align:center; font:700 8.5px var(--mono); color:var(--ink-2); }
+  #arrow { position:absolute; inset:0; transition:transform .6s ease; }
+  .big { font:600 26px/1 var(--display); letter-spacing:-.5px; }
+  .big small { font:500 14px var(--body); letter-spacing:0; color:var(--ink-2); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:13px; font-weight:500;
+          border:1px solid var(--line); background:transparent; white-space:nowrap; }
+  .chip.sage { background:var(--sage); border-color:transparent; color:var(--sage-ink); }
+  .chip.sand { background:var(--sand-2); border-color:transparent; }
+  .chip svg { flex:none; }
+  .note { font-size:13px; color:var(--ink-2); margin-top:10px; }
+
+  /* ---------- options ---------- */
+  .opts { padding:14px 16px; }
+  .slider-row { display:flex; justify-content:space-between; align-items:baseline; }
+  .slider-row b { font-weight:700; font-size:13px; color:var(--rust); }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:999px; background:var(--sand-2);
+                      margin:14px 0 6px; outline:none; cursor:pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; border-radius:50%; background:var(--gold);
+                      border:1px solid var(--line); }
+  input[type=range]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--gold); border:1px solid var(--line); }
+  .ends { display:flex; justify-content:space-between; font-size:12.5px; color:var(--ink-2); }
+  .opt-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; padding-top:14px; border-top:1px solid var(--hair); }
+  .timepill { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
+  .timepill input { border:none; outline:none; background:transparent; font-size:14px; }
+  .toggle { white-space:nowrap; display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; }
+  .toggle input { display:none; }
+  .toggle i { width:52px; height:28px; border-radius:999px; border:1px solid var(--line); background:var(--cream); position:relative; flex:none; }
+  .toggle i::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:var(--sand-2);
+                     border:1px solid var(--line); transition:left .2s, background .2s; }
+  .toggle input:checked + i::after { left:27px; background:var(--gold); }
+
+  .go { width:100%; height:50px; border:1px solid var(--line); border-radius:999px; background:var(--green); color:var(--cream);
+        font-weight:700; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; transition:background .15s; }
+  .go:hover { background:var(--green-2); }
+  .go:disabled { opacity:.7; cursor:default; }
+  #err { color:var(--rust); font-size:13.5px; font-weight:600; }
+  .hint { font-size:13px; color:var(--ink-2); }
+
+  /* ---------- results ---------- */
+  .summary { padding:16px; }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .cmp { border-radius:14px; padding:10px 12px; background:var(--sand); }
+  .cmp.best { background:var(--sage); }
+  .cmp .big { font-size:24px; margin-top:4px; }
+  .cmp .sub { font-size:12.5px; color:var(--ink-2); margin-top:4px; line-height:1.5; }
+  .verdict { margin-top:12px; font-size:14px; }
+  .verdict b { color:var(--sheltered); }
+  .closed { margin-top:12px; padding:10px 12px; border-radius:12px; border:1px dashed var(--rust); color:#7A3A1B; font-size:13.5px; }
+
+  .legs { list-style:none; margin:0; padding:0; }
+  .leg { display:flex; gap:12px; padding:12px 14px; }
+  .leg + .leg { border-top:1px solid var(--hair); }
+  .num { width:28px; height:28px; border-radius:50%; background:var(--gold); border:1px solid var(--line); display:grid; place-items:center;
+         font:700 12px var(--mono); flex:none; }
+  .leg h4 { margin:2px 0 6px; font:600 16px/1.2 var(--display); letter-spacing:-.2px; }
+  .leg .chips { margin-top:0; }
+  .swatch { width:10px; height:10px; border-radius:50%; }
+
+  details.whatif { padding:14px 16px; }
+  details.whatif summary { list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
+  details.whatif summary::-webkit-details-marker { display:none; }
+  details.whatif summary::after { content:""; width:8px; height:8px; border-right:1.5px solid var(--ink); border-bottom:1.5px solid var(--ink);
+                                  transform:rotate(45deg); transition:.2s; margin-right:4px; }
+  details.whatif[open] summary::after { transform:rotate(-135deg); }
+  .wrow { display:flex; align-items:center; gap:10px; margin-top:10px; }
+  .wrow .eyebrow { width:110px; }
+  .wrow select, .wrow input { flex:1; min-width:0; padding:8px 14px; border:1px solid var(--line); border-radius:999px; background:var(--cream); outline:none; }
+  .wrow select { -webkit-appearance:none; appearance:none; cursor:pointer; padding-right:34px;
+     background:var(--cream) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5l4.5 4.5 4.5-4.5' fill='none' stroke='%2316291F' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center; }
+
+  /* ---------- map chrome ---------- */
+  .maplibregl-ctrl-group { border:1px solid var(--line) !important; border-radius:12px !important; box-shadow:none !important; overflow:hidden; background:var(--cream) !important; }
+  .maplibregl-ctrl-group button { width:36px; height:36px; }
+  .maplibregl-ctrl-group button + button { border-top:1px solid var(--hair) !important; }
+  .maplibregl-ctrl-scale { background:rgba(247,244,234,.85); border-color:var(--ink); color:var(--ink); font:700 10px var(--mono); }
+  .mk { width:30px; height:30px; border-radius:50%; border:2px solid var(--cream); display:grid; place-items:center;
+        font:700 12px var(--mono); color:var(--cream); box-shadow:0 0 0 1px var(--line), 0 4px 10px rgba(22,41,31,.3); }
+  .mk.a { background:var(--green); } .mk.b { background:var(--rust); }
+  .mk.leg { width:24px; height:24px; background:var(--gold); color:var(--ink); font-size:11px; border-width:1.5px; }
+  #mapLegend { position:absolute; z-index:4; left:12px; top:12px; background:var(--cream); border:1px solid var(--line); border-radius:14px;
+               padding:10px 14px; display:none; }
+  #mapLegend div { display:flex; align-items:center; gap:8px; font-size:13px; margin-top:6px; }
+  .ln { width:18px; height:4px; border-radius:2px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <span class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F7F4EA" stroke-width="2" stroke-linecap="round">
+      <path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h8"/></svg></span>
+    WindPath <small>PURDUE</small>
+  </div>
+  <div class="spacer"></div>
+  <button class="pill" id="windBtn" title="Show wind exposure and wind tunnels right now"><span class="dot"></span>Wind <span class="label-long">layer</span></button>
+  <button class="pill" id="threeBtn" title="Show buildings in 3D">3D <span class="label-long">view</span></button>
+</header>
+
+<main>
+  <aside class="stack">
+    <div>
+      <div class="eyebrow">Weather-aware walking · West Lafayette</div>
+      <h1>Get there <em>drier.</em></h1>
+    </div>
+
+    <div class="search">
+      <div class="card">
+        <div class="field">
+          <label class="eyebrow" for="from"><span class="badge a">A</span>From</label>
+          <input id="from" placeholder="CoRec, PMU, WALC…" autocomplete="off" spellcheck="false">
+          <div class="side"><button class="iconbtn" id="gps" title="Use my location">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
+          <ul class="suggest" id="fromList"></ul>
+        </div>
+        <div class="field">
+          <label class="eyebrow" for="to"><span class="badge b">B</span>To</label>
+          <input id="to" placeholder="Where are you headed?" autocomplete="off" spellcheck="false">
+          <ul class="suggest" id="toList"></ul>
+        </div>
+      </div>
+      <button class="iconbtn swapbtn" id="swap" title="Swap start and destination">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg></button>
+    </div>
+
+    <div class="card cond">
+      <div class="cond-top"><span class="eyebrow">Conditions now</span><span class="chip sand" id="wxTemp">--°F</span></div>
+      <div class="cond-main">
+        <div id="compass"><span>N</span>
+          <svg id="arrow" viewBox="0 0 52 52"><path d="M26 40 V14 M19 21 L26 13 L33 21" stroke="#16291F" stroke-width="2.6"
+               fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div>
+          <div class="big" id="wxWind">--</div>
+          <div class="hint" id="wxDir">Loading conditions…</div>
+        </div>
+      </div>
+      <div class="chips" id="wxChips"></div>
+      <div class="note" id="wxNote"></div>
+    </div>
+
+    <div class="card opts">
+      <div class="slider-row"><span class="eyebrow">Avoid weather</span><b id="comfortLbl"></b></div>
+      <input type="range" id="comfort" min="0" max="3" step="0.25" value="1">
+      <div class="ends"><span>Fastest</span><span>Most sheltered</span></div>
+      <div class="opt-row">
+        <label class="timepill"><span class="eyebrow">Leave</span><input type="time" id="at"></label>
+        <label class="toggle"><span class="eyebrow">Ignore hours</span><input type="checkbox" id="ignoreHours"><i></i></label>
+      </div>
+    </div>
+
+    <button class="go" id="go">Find route
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <div id="err"></div>
+    <div class="hint" id="tapHint">Tip: click the map or a building name to set the start, then the destination.</div>
+
+    <div id="results" class="stack" hidden>
+      <div class="card summary">
+        <div class="eyebrow" id="sumEyebrow">Your route</div>
+        <div class="compare">
+          <div class="cmp best"><div class="eyebrow">Sheltered</div><div class="big" id="bMin"></div><div class="sub" id="bDetail"></div></div>
+          <div class="cmp"><div class="eyebrow">Shortest</div><div class="big" id="sMin"></div><div class="sub" id="sDetail"></div></div>
+        </div>
+        <div class="verdict" id="verdict"></div>
+      </div>
+      <ol class="card legs" id="legs"></ol>
+    </div>
+
+    <details class="card whatif">
+      <summary><span class="eyebrow" style="color:var(--ink)">What-if weather</span></summary>
+      <div class="wrow"><span class="eyebrow">Wind from</span><select id="wDir"><option value="">Live</option></select></div>
+      <div class="wrow"><span class="eyebrow">Wind mph</span><input id="wSpd" placeholder="Live" inputmode="decimal"></div>
+      <div class="wrow"><span class="eyebrow">Rain in/hr</span><input id="wRain" placeholder="Live" inputmode="decimal"></div>
+      <div class="note">Leave blank to use live conditions. Applies to routes and the wind layer.</div>
+    </details>
+  </aside>
+
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div id="mapLegend">
+      <span class="eyebrow" style="color:var(--ink)">Wind exposure now</span>
+      <div><span class="ln" style="background:var(--exposed)"></span>Wind tunnel</div>
+      <div><span class="ln" style="background:var(--moderate)"></span>Exposed</div>
+      <div><span class="ln" style="background:var(--sheltered)"></span>Sheltered</div>
+    </div>
+  </div>
+</main>
+
+<script>
+const MS2MPH = 2.23694, MM2IN = 0.0393701, M2FT = 3.28084;
+const DIRS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const DIR_WORDS = { N:"north", NNE:"north-northeast", NE:"northeast", ENE:"east-northeast", E:"east", ESE:"east-southeast",
+  SE:"southeast", SSE:"south-southeast", S:"south", SSW:"south-southwest", SW:"southwest", WSW:"west-southwest",
+  W:"west", WNW:"west-northwest", NW:"northwest", NNW:"north-northwest" };
+const C = { sheltered:'#2F7A55', moderate:'#D9A13A', exposed:'#B95A2B', indoor:'#234A39', shortest:'#8C9389' };
+const CAT_COLOR = { 'Campus building':'#234A39', Residence:'#8E4A2A', Recreation:'#3F7A3A', Library:'#3D6B8C',
+                    Food:'#9A6A1E', Shopping:'#8E4A6A', Parking:'#4F6A8C' };
+const ICON = {
+  wind: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h8"/></svg>',
+  drop: '<svg width="12" height="14" viewBox="0 0 24 24" fill="#4F86C6"><path d="M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/></svg>',
+  clock: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  ruler: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 17L17 4l3 3L7 20z"/><path d="M8 13l2 2M11 10l2 2M14 7l2 2"/></svg>',
+  door: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17"/><path d="M3 21h18M14 12h.01"/></svg>',
+};
+const $ = id => document.getElementById(id);
+const empty = () => ({ type: 'FeatureCollection', features: [] });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ft = m => Math.round(m * M2FT).toLocaleString();
+
+let places = [], fromLL = null, toLL = null, fromM = null, toM = null, legMarkers = [], windOn = false, threeD = false;
+
+/* ================= map ================= */
+const map = new maplibregl.Map({
+  container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty',
+  center: [-86.9165, 40.4262], zoom: 15.6, minZoom: 13.5, maxZoom: 19.5,
+  maxBounds: [[-86.975, 40.395], [-86.865, 40.455]], attributionControl: false,
+});
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
+map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
+
+const mapReady = new Promise(res => map.on('load', res));
+map.on('styleimagemissing', e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
+
+/* Warm, soft palette on top of OpenFreeMap "liberty" */
+function warmify() {
+  const set = (id, prop, val) => { if (map.getLayer(id)) map.setPaintProperty(id, prop, val); };
+  const each = (re, prop, val) => map.getStyle().layers.filter(l => re.test(l.id)).forEach(l => set(l.id, prop, val));
+  set('background', 'background-color', '#F3F0E6');
+  set('landuse_residential', 'fill-color', 'rgba(236,231,216,0.6)');
+  set('landuse_school', 'fill-color', '#F1ECDD');
+  set('landuse_hospital', 'fill-color', '#F4E1DC');
+  ['park', 'landcover_grass'].forEach(id => set(id, 'fill-color', '#CFE3BF'));
+  set('park', 'fill-outline-color', '#BBD6A8');
+  set('landcover_wood', 'fill-color', '#BFDAAE');
+  ['landuse_pitch', 'landuse_track'].forEach(id => set(id, 'fill-color', '#D3E7C6'));
+  set('water', 'fill-color', '#A9D3EC');
+  each(/^waterway_(river|other|tunnel)$/, 'line-color', '#97C6E6');
+  set('building', 'fill-color', '#E4DECB');
+  set('building', 'fill-outline-color', '#D0C8AF');
+  set('building-3d', 'fill-extrusion-color', '#E2DBC6');
+  if (map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', 'none');
+  each(/^(road|bridge|tunnel)_(secondary_tertiary|trunk_primary|link)$/, 'line-color', '#FBEBC0');
+  each(/^(road|bridge|tunnel)_(secondary_tertiary|trunk_primary|link)_casing$/, 'line-color', '#E6CB86');
+  each(/^(road|bridge|tunnel)_motorway(_link)?$/, 'line-color', '#F6D3A6');
+  each(/^(road|bridge|tunnel)_motorway(_link)?_casing$/, 'line-color', '#DDAF7C');
+  each(/^(road|bridge|tunnel)_(minor|street)_casing$|^(road|tunnel|bridge)_service_track_casing$/, 'line-color', '#DAD3BE');
+  each(/_(major|transit)_rail(_hatching)?$/, 'line-color', '#C4BDA8');
+  each(/^poi_r/, 'text-color', '#5F6B60');
+}
+
+map.on('load', () => {
+  warmify();
+  map.addSource('wind', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'wind', type: 'line', source: 'wind', layout: { visibility: 'none', 'line-cap': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-opacity': 0.8,
+             'line-width': ['interpolate', ['linear'], ['zoom'], 14, ['*', 1, ['get', 'w']], 18, ['*', 3, ['get', 'w']]] } });
+
+  map.addSource('shortest', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'shortest', type: 'line', source: 'shortest', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': C.shortest, 'line-width': 4, 'line-dasharray': [0.1, 2] } });
+
+  map.addSource('route', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#16291F', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 7, 18, 13] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['match', ['get', 'cls'], 'indoor', '#F7F4EA', 'sheltered', C.sheltered, 'moderate', C.moderate, C.exposed],
+             'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4.5, 18, 9] } });
+  map.addLayer({ id: 'route-indoor', type: 'line', source: 'route', filter: ['==', ['get', 'cls'], 'indoor'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': C.indoor, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 2.5, 18, 5], 'line-dasharray': [0.1, 2] } });
+
+  map.addSource('places', { type: 'geojson', data: empty() });
+  map.addLayer({ id: 'place-labels', type: 'symbol', source: 'places', minzoom: 15.5,
+    layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 10.5, 18, 13], 'text-max-width': 8, 'text-padding': 4,
+              'symbol-sort-key': ['get', 'rank'] },
+    paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#F7F4EA', 'text-halo-width': 1.8 } });
+  if (places.length) showPlaceLabels();
+});
+
+map.on('mouseenter', 'place-labels', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'place-labels', () => map.getCanvas().style.cursor = '');
+map.on('click', e => {
+  const hit = map.queryRenderedFeatures(e.point, { layers: ['place-labels'] })[0];
+  const ll = hit ? [hit.properties.lat, hit.properties.lon] : [e.lngLat.lat, e.lngLat.lng];
+  const lbl = hit ? hit.properties.name : `Dropped pin ${ll[0].toFixed(5)}, ${ll[1].toFixed(5)}`;
+  if (!fromLL || toLL) { setPoint('from', ll, lbl); clearPoint('to'); }
+  else { setPoint('to', ll, lbl); findRoute(); }
+});
+
+$('threeBtn').onclick = async () => {
+  await mapReady;
+  threeD = !threeD; $('threeBtn').classList.toggle('on', threeD);
+  map.setLayoutProperty('building-3d', 'visibility', threeD ? 'visible' : 'none');
+  map.easeTo({ pitch: threeD ? 55 : 0, duration: 700 });
+};
+$('windBtn').onclick = async () => {
+  windOn = !windOn; $('windBtn').classList.toggle('on', windOn);
+  $('mapLegend').style.display = windOn ? 'block' : 'none';
+  await mapReady;
+  map.setLayoutProperty('wind', 'visibility', windOn ? 'visible' : 'none');
+  if (windOn) loadWind();
+};
+async function loadWind() {
+  const segs = await (await fetch('/api/windmap?' + overrides())).json();
+  await mapReady;
+  map.getSource('wind').setData({ type: 'FeatureCollection', features: segs.map(([a1, o1, a2, o2, exp, can]) => ({
+    type: 'Feature', geometry: { type: 'LineString', coordinates: [[o1, a1], [o2, a2]] },
+    properties: can > 0.2 ? { color: C.exposed, w: 2.2 } : exp > 0.6 ? { color: C.moderate, w: 1.3 } : { color: C.sheltered, w: 1 } })) });
+}
+
+/* ================= points ================= */
+function mk(cls, text) { const el = document.createElement('div'); el.className = 'mk ' + cls; el.textContent = text; return el; }
+function setPoint(which, ll, label) {
+  const m = new maplibregl.Marker({ element: mk(which === 'from' ? 'a' : 'b', which === 'from' ? 'A' : 'B') }).setLngLat([ll[1], ll[0]]).addTo(map);
+  if (which === 'from') { fromM?.remove(); fromM = m; fromLL = ll; } else { toM?.remove(); toM = m; toLL = ll; }
+  if (label) $(which).value = label;
+}
+function clearPoint(which) {
+  if (which === 'from') { fromM?.remove(); fromM = null; fromLL = null; } else { toM?.remove(); toM = null; toLL = null; }
+  $(which).value = '';
+}
+$('gps').onclick = () => navigator.geolocation?.getCurrentPosition(
+  p => setPoint('from', [p.coords.latitude, p.coords.longitude], 'My location'),
+  () => $('err').textContent = 'Could not get your location.');
+$('swap').onclick = () => {
+  const [f, t, fv, tv] = [fromLL, toLL, $('from').value, $('to').value];
+  clearPoint('from'); clearPoint('to');
+  if (t) setPoint('from', t); if (f) setPoint('to', f);
+  $('from').value = tv; $('to').value = fv;
+  if (fromLL && toLL) findRoute();
+};
+
+/* ================= search: nicknames, codes, acronyms, typos ================= */
+const norm = s => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const STOP = new Set(['of', 'and', 'the', 'for', 'at', 'a']);
+function damerau(a, b) {
+  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+    const c = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[m][n];
+}
+const typoOK = (q, w) => q.length >= 3 && Math.abs(q.length - w.length) <= 2 && damerau(q, w) <= (q.length >= 6 ? 2 : 1);
+function category(name) {
+  const n = name.toLowerCase();
+  if (/recreation|fieldhouse|gym|aquatic|arena|turf/.test(n)) return 'Recreation';
+  if (/dining|grill|pizza|cafe|coffee|bagel|bistro|restaurant|sushi|taco|noodle|chick|mcdonald|subway|panera|chipotle|qdoba|potbelly|eats|bowl|poke|cookie|dessert|bread|cane|domino|papa|express|starbucks|java|yori|hotbox|panda|bibibop|aatish|hyderabad|dairy/.test(n)) return 'Food';
+  if (/library/.test(n)) return 'Library';
+  if (/target|store|market|shop|grocery|circle k|ampm|thrift|comics|gifts|beads/.test(n)) return 'Shopping';
+  if (/garage|parking/.test(n)) return 'Parking';
+  if (/residence|towers|quadrangle|apartments|honors|3rd and west|windsor|earhart|hillenbrand|meredith|cary|tarkington|owen|shreve|harrison hall|mccutcheon|hawkins|frieda|winifred/.test(n)) return 'Residence';
+  return 'Campus building';
+}
+function indexPlace(p) {
+  const n = norm(p.name), words = n.split(' ');
+  const code = (p.name.match(/\(([A-Z0-9]{2,6})\)\s*$/) || [])[1];
+  const acro = words.filter(w => !STOP.has(w)).map(w => w[0]).join('');
+  const keys = [...p.aliases.map(norm), ...(code ? [norm(code)] : []), ...(acro.length >= 3 ? [acro] : [])];
+  const plain = p.name.replace(/\s*\([A-Z0-9]{2,6}\)\s*$/, '');
+  const shortAlias = p.aliases.find(a => a.length <= 8);
+  const label = plain.length > 22 && shortAlias ? shortAlias : plain.length > 30 && code ? code : plain;
+  return { ...p, n, words, keys, code, label, compact: n.replace(/ /g, ''), cat: category(p.name), rank: code || p.aliases.length ? 0 : 1 };
+}
+function scorePlace(p, q) {
+  const qc = q.replace(/ /g, ''), qw = q.split(' ');
+  let best = 0, via = null;
+  const hit = (s, why) => { if (s > best) { best = s; via = why ?? null; } };
+  for (const k of p.keys) {
+    if (k === q || k.replace(/ /g, '') === qc) hit(100, k);
+    else if (k.startsWith(q)) hit(88, k);
+    else if (typoOK(qc, k.replace(/ /g, ''))) hit(62, k);
+  }
+  if (p.n === q) hit(98);
+  else if (p.n.startsWith(q)) hit(90);
+  else if (qw.every(t => p.words.some(w => w.startsWith(t)))) hit(80);
+  else if (p.compact.includes(qc) && qc.length >= 3) hit(65);
+  if (best < 60 && q.length >= 3 &&
+      qw.filter(t => t.length >= 3).every(t => p.words.some(w => typoOK(t, w) || typoOK(t, w.slice(0, t.length))))) hit(55);
+  return { score: best, via };
+}
+function search(text, limit = 7) {
+  const q = norm(text);
+  if (!q) return [];
+  return places.map(p => ({ p, ...scorePlace(p, q) })).filter(r => r.score > 0)
+    .sort((a, b) => b.score - a.score || a.p.name.length - b.p.name.length).slice(0, limit);
+}
+function highlight(name, q) {
+  const t = norm(q).split(' ').filter(Boolean);
+  return name.split(/(\s+)/).map(w => {
+    const nw = norm(w), tok = t.find(x => x && nw.startsWith(x));
+    return tok ? `<b>${esc(w.slice(0, tok.length))}</b>${esc(w.slice(tok.length))}` : esc(w);
+  }).join('');
+}
+function attachAutocomplete(which) {
+  const input = $(which), list = $(which + 'List');
+  let items = [], active = -1;
+  const close = () => { list.classList.remove('open'); active = -1; };
+  const choose = r => { setPoint(which, [r.p.lat, r.p.lon], r.p.name); close();
+                        if (which === 'from' && !toLL) $('to').focus(); else if (fromLL && toLL) findRoute(); };
+  const render = () => {
+    if (!input.value.trim()) { close(); return; }
+    items = search(input.value);
+    if (!items.length) { list.innerHTML = `<li class="empty">No matches. Try a building code like STEW.</li>`; list.classList.add('open'); return; }
+    list.innerHTML = items.map((r, i) => {
+      const alias = r.via && r.p.aliases.find(a => norm(a) === r.via);
+      const meta = [r.p.cat, alias ? `matches “${esc(alias)}”` : r.score < 60 ? 'closest match' : ''].filter(Boolean).join(' · ');
+      return `<li data-i="${i}" class="${i === active ? 'active' : ''}"><div class="nm">${highlight(r.p.name, input.value)}</div>
+              <div class="meta eyebrow" style="color:${CAT_COLOR[r.p.cat] || 'var(--ink-2)'}">${meta}</div></li>`;
+    }).join('');
+    list.classList.add('open');
+  };
+  input.addEventListener('input', () => {
+    active = 0;
+    if (which === 'from') { fromM?.remove(); fromM = null; fromLL = null; } else { toM?.remove(); toM = null; toLL = null; }
+    render();
+  });
+  input.addEventListener('focus', render);
+  input.addEventListener('blur', () => setTimeout(close, 150));
+  input.addEventListener('keydown', e => {
+    if (!list.classList.contains('open') || !items.length) { if (e.key === 'Enter') findRoute(); return; }
+    if (e.key === 'ArrowDown') { active = (active + 1) % items.length; render(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { active = (active - 1 + items.length) % items.length; render(); e.preventDefault(); }
+    else if (e.key === 'Enter') { choose(items[Math.max(active, 0)]); e.preventDefault(); }
+    else if (e.key === 'Escape') close();
+  });
+  list.addEventListener('mousedown', e => { const li = e.target.closest('li[data-i]'); if (li) { e.preventDefault(); choose(items[+li.dataset.i]); } });
+}
+attachAutocomplete('from'); attachAutocomplete('to');
+
+/* ================= weather ================= */
+function comfortLabel() {
+  const v = +$('comfort').value;
+  $('comfortLbl').textContent = v === 0 ? 'Off' : v <= 1 ? 'Balanced' : v <= 2 ? 'High' : 'Maximum';
+}
+$('comfort').oninput = comfortLabel; comfortLabel();
+DIRS.forEach((d, i) => $('wDir').insertAdjacentHTML('beforeend',
+  `<option value="${i * 22.5}">${DIR_WORDS[d][0].toUpperCase() + DIR_WORDS[d].slice(1)} (${d})</option>`));
+['wDir', 'wSpd', 'wRain'].forEach(id => $(id).addEventListener('change', () => { if (windOn) loadWind(); }));
+
+function overrides() {
+  const p = new URLSearchParams();
+  if ($('wDir').value !== '') p.set('wind_dir', $('wDir').value);
+  if ($('wSpd').value.trim()) p.set('wind', (+$('wSpd').value / MS2MPH).toFixed(2));
+  if ($('wRain').value.trim()) p.set('rain', (+$('wRain').value / MM2IN).toFixed(2));
+  return p;
+}
+async function loadWeather() {
+  try {
+    const w = await (await fetch('/api/weather')).json();
+    const r = w.routing, c = w.current, F = t => Math.round(t * 9 / 5 + 32);
+    $('arrow').style.transform = `rotate(${(r.wind_dir + 180) % 360}deg)`;
+    $('wxWind').innerHTML = `${Math.round(c.wind_speed_10m * MS2MPH)} <small>mph</small>`;
+    $('wxDir').textContent = `Wind from the ${DIR_WORDS[r.sector] || r.sector}`;
+    $('wxTemp').textContent = `${F(c.temperature_2m)}°F · feels ${F(c.apparent_temperature)}°`;
+    const chips = [`<span class="chip">${ICON.wind}Gusts ${Math.round(c.wind_gusts_10m * MS2MPH)} mph</span>`];
+    if (w.nowcast_ml) chips.push(`<span class="chip">${ICON.drop}${Math.round(w.nowcast_ml.rain_prob * 100)}% rain next hour</span>`);
+    $('wxChips').innerHTML = chips.join('');
+    if (w.nowcast_ml) $('wxNote').textContent = `Next hour, our model expects gusts near ${Math.round(w.nowcast_ml.gust * MS2MPH)} mph.`;
+  } catch (e) { $('wxDir').textContent = 'Weather unavailable'; }
+}
+async function loadPlaces() {
+  places = (await (await fetch('/api/places')).json()).map(indexPlace);
+  if (map.getSource('places')) showPlaceLabels();
+}
+function showPlaceLabels() {
+  map.getSource('places').setData({ type: 'FeatureCollection', features: places
+    .filter(p => !['Food', 'Shopping'].includes(p.cat) || p.name === 'Target').map(p => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] },
+      properties: { label: p.label, name: p.name, lat: p.lat, lon: p.lon, rank: p.rank, color: CAT_COLOR[p.cat] || '#234A39' } })) });
+}
+
+/* ================= routing ================= */
+function segClass(s) {
+  if (s.kind === 'indoor') return 'indoor';
+  if (s.kind === 'covered') return 'sheltered';
+  const p = s.wind + s.rain;
+  return p < 0.4 ? 'sheltered' : p < 1.2 ? 'moderate' : 'exposed';
+}
+function toLines(segs, classify) {
+  const feats = [];
+  for (const s of segs) {
+    const cls = classify(s), last = feats[feats.length - 1];
+    if (last && last.properties.cls === cls) last.geometry.coordinates.push([s.b[1], s.b[0]]);
+    else feats.push({ type: 'Feature', properties: { cls }, geometry: { type: 'LineString', coordinates: [[s.a[1], s.a[0]], [s.b[1], s.b[0]]] } });
+  }
+  return { type: 'FeatureCollection', features: feats };
+}
+function meters(a, b) {
+  const R = 6371000, toR = Math.PI / 180, dLat = (b[0] - a[0]) * toR, dLon = (b[1] - a[1]) * toR;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * toR) * Math.cos(b[0] * toR) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const shortName = n => n.replace(/\s*\([A-Z0-9]+\)$/, '').replace('Purdue Student Union', 'PMU');
+
+/* Turn the segment list into a short, numbered list of steps */
+function buildLegs(segs) {
+  let legs = [];
+  for (const s of segs) {
+    const cls = segClass(s), name = s.kind === 'indoor' || s.kind === 'covered' ? s.name || '' : '';
+    const key = cls === 'indoor' ? 'in:' + name : s.kind === 'covered' ? 'cov:' + name : cls;
+    const len = meters(s.a, s.b), last = legs[legs.length - 1];
+    if (last && last.key === key) last.len += len;
+    else legs.push({ key, cls, kind: s.kind, name, len, start: s.a });
+  }
+  // fold tiny outdoor steps (< 25 m) into their neighbour so the list stays readable
+  for (let i = 0; i < legs.length && legs.length > 1; ) {
+    const l = legs[i];
+    if (l.len < 25 && l.cls !== 'indoor') {
+      const into = i > 0 ? legs[i - 1] : legs[i + 1];
+      into.len += l.len; if (i === 0) into.start = l.start;
+      legs.splice(i, 1);
+      if (i > 0 && legs[i] && legs[i].key === legs[i - 1].key) { legs[i - 1].len += legs[i].len; legs.splice(i, 1); }
+    } else i++;
+  }
+  return legs;
+}
+function legTitle(l) {
+  if (l.cls === 'indoor') {
+    if (/^Through /.test(l.name)) return 'Cut through ' + shortName(l.name.slice(8));
+    if (/^Tunnel /.test(l.name)) return 'Tunnel: ' + l.name.slice(7).split(' - ').map(shortName).join(' and ');
+    return l.name || 'Indoor passage';
+  }
+  if (l.kind === 'covered') return l.name ? `${l.name} (covered)` : 'Covered walkway';
+  return { sheltered: 'Walk, sheltered', moderate: 'Walk, some wind', exposed: 'Walk, exposed' }[l.cls];
+}
+function legChip(l) {
+  if (l.cls === 'indoor') return `<span class="chip sage">${ICON.door}Indoors</span>`;
+  const label = l.kind === 'covered' ? 'Covered' : { sheltered: 'Low exposure', moderate: 'Some wind', exposed: 'Exposed' }[l.cls];
+  return `<span class="chip"><span class="swatch" style="background:${C[l.cls]}"></span>${label}</span>`;
+}
+
+function resolveTyped(which) {
+  if (which === 'from' ? fromLL : toLL) return;
+  const r = search($(which).value, 1)[0];
+  if (r) setPoint(which, [r.p.lat, r.p.lon], r.p.name);
+}
+
+async function findRoute() {
+  $('err').textContent = '';
+  resolveTyped('from'); resolveTyped('to');
+  if (!fromLL || !toLL) { $('err').textContent = 'Choose a start and a destination.'; return; }
+  const p = overrides();
+  p.set('from', fromLL.join(',')); p.set('to', toLL.join(',')); p.set('comfort', $('comfort').value);
+  if ($('at').value) p.set('at', $('at').value);
+  if ($('ignoreHours').checked) p.set('ignore_hours', 'true');
+  $('go').disabled = true; $('go').firstChild.textContent = 'Finding route… ';
+  let res;
+  try { res = await fetch('/api/route?' + p); } finally { $('go').disabled = false; $('go').firstChild.textContent = 'Find route '; }
+  if (!res.ok) { $('err').textContent = (await res.json()).detail || 'Routing failed.'; return; }
+  const r = await res.json();
+  await mapReady;
+
+  map.getSource('route').setData(toLines(r.best.segments, segClass));
+  map.getSource('shortest').setData(r.shortest ? toLines(r.shortest.segments, () => 'short') : empty());
+  const bounds = new maplibregl.LngLatBounds();
+  r.best.segments.forEach(s => { bounds.extend([s.a[1], s.a[0]]); bounds.extend([s.b[1], s.b[0]]); });
+  r.shortest?.segments.forEach(s => bounds.extend([s.b[1], s.b[0]]));
+  map.fitBounds(bounds, { padding: { top: 60, bottom: 60, left: 60, right: 80 }, duration: 800 });
+
+  const best = r.best, s = r.shortest;
+  $('sumEyebrow').textContent = `${$('from').value.split(' (')[0]} → ${$('to').value.split(' (')[0]}`;
+  $('bMin').textContent = `${best.minutes} min`;
+  $('bDetail').innerHTML = `${ft(best.distance_m)} ft<br>${ft(best.exposed_m)} ft exposed<br>${ft(best.indoor_m)} ft indoors`;
+  $('sMin').textContent = `${s.minutes} min`;
+  $('sDetail').innerHTML = `${ft(s.distance_m)} ft<br>${ft(s.exposed_m)} ft exposed<br>${ft(s.indoor_m)} ft indoors`;
+  const extra = Math.round((best.minutes - s.minutes) * 60);
+  const saved = s.discomfort ? Math.round(100 * (1 - best.discomfort / s.discomfort)) : 0;
+  let v = saved > 2 ? `<b>${saved}% less wind and rain</b> for ${extra > 0 ? extra + ' seconds of extra walking' : 'no extra time'}.`
+                    : `The shortest route is already about as sheltered as it gets.`;
+  if (r.closed_now) {
+    const names = r.closed_now.shortcuts.map(n => esc(shortName(n.replace(/^(Through|Tunnel) /, '')))).join(', ');
+    v += `<div class="closed"><b>Closed at ${r.time_used}:</b> ${names}. When open, that way cuts exposure by another
+          ${r.closed_now.discomfort_saved_pct}%. Change the time or turn on “Ignore hours” if you have access.</div>`;
+  }
+  $('verdict').innerHTML = v;
+
+  const legs = buildLegs(best.segments);
+  $('legs').innerHTML = legs.map((l, i) => `<li class="leg"><span class="num">${i + 1}</span><div>
+      <h4>${esc(legTitle(l))}</h4>
+      <div class="chips">${legChip(l)}<span class="chip sand">${ICON.ruler}${ft(l.len)} ft</span>
+      <span class="chip sand">${ICON.clock}${Math.max(1, Math.round(l.len / 1.35 / 60))} min</span></div></div></li>`).join('');
+  legMarkers.forEach(m => m.remove());
+  legMarkers = legs.length > 1 && legs.length <= 15
+    ? legs.slice(1).map((l, i) => new maplibregl.Marker({ element: mk('leg', i + 2) }).setLngLat([l.start[1], l.start[0]]).addTo(map)) : [];
+  $('results').hidden = false;
+  $('tapHint').hidden = true;
+  $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('go').onclick = findRoute;
+
+loadWeather(); loadPlaces();
+setInterval(loadWeather, 10 * 60 * 1000);
+</script>
+</body>
+</html>
